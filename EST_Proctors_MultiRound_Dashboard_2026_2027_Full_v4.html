@@ -813,6 +813,9 @@
     color: #0f172a;
     overflow: hidden;
   }
+  .register-table td.td-actions-anchor {
+    overflow: visible !important;
+  }
 
   .odd-row td {
     background-color: #ffffff;
@@ -934,7 +937,7 @@
     border-radius: 8px;
     padding: 3px 5px;
     box-shadow: 0 2px 8px rgba(15, 23, 42, 0.12);
-    opacity: 0.45;
+    opacity: 0.9;
     transition: opacity 0.15s, box-shadow 0.15s, border-color 0.15s;
     z-index: 20;
     white-space: nowrap;
@@ -1326,7 +1329,7 @@ let appState = null;
 let selectedRoundId = "round_dec_2026";
 let selectedCenterId = null;
 let selectedCat = "EST1";
-let selectedSheetIdxInCat = 0;
+let selectedSheetIdxInCat = -1;
 let sidebarFilter = "ALL";
 let searchQuery = "";
 let printMode = "SHEET"; // "SHEET" | "CENTER"
@@ -1549,8 +1552,8 @@ function ensureValidSelection() {
     selectedCat = availableCats[0] || "EST1";
   }
   const catSheets = getSheetsForCat(center, selectedCat);
-  if (selectedSheetIdxInCat >= catSheets.length) {
-    selectedSheetIdxInCat = 0;
+  if (selectedSheetIdxInCat < -1 || selectedSheetIdxInCat >= catSheets.length) {
+    selectedSheetIdxInCat = -1;
   }
 }
 
@@ -1672,7 +1675,13 @@ function renderTabs() {
   }).join("");
 
   const activeSheets = getSheetsForCat(center, selectedCat);
-  sheetTabsEl.innerHTML = activeSheets.map((sh, idx) => {
+  const totalCatRows = activeSheets.reduce((sum, s) => sum + s.rows.length, 0);
+  const allTabHtml = activeSheets.length > 0 ? `
+    <div class="sheet-tab ${selectedSheetIdxInCat === -1 ? "active" : ""}" onclick="selectSheet(-1)">
+      <span>All (${totalCatRows})</span>
+    </div>
+  ` : "";
+  sheetTabsEl.innerHTML = allTabHtml + activeSheets.map((sh, idx) => {
     const isAct = idx === selectedSheetIdxInCat;
     return `
       <div class="sheet-tab ${isAct ? "active" : ""}" onclick="selectSheet(${idx})">
@@ -1746,14 +1755,16 @@ function buildSheetPagesHTML(center, sheet, globalSheetIdx, editable = true) {
           <td class="col-sig"><div class="sig-line"></div></td>
           <td class="col-time">__ : __</td>
           <td class="col-sig"><div class="sig-line"></div></td>
-          <td class="col-time" style="position:relative;">
-            __ : __
-            ${editable ? `
-              <div class="row-actions-bar no-print">
-                <button type="button" class="row-act-btn row-edit-btn" title="Edit Row" onclick="openRowEditModal(${globalSheetIdx}, ${absRowIdx})">✏️</button>
-                <button type="button" class="row-act-btn row-del-btn" title="Delete Row" onclick="deleteRow(${globalSheetIdx}, ${absRowIdx})">×</button>
-              </div>
-            ` : ''}
+          <td class="col-time td-actions-anchor">
+            <div style="position:relative; display:flex; align-items:center; justify-content:center; height:100%;">
+              <span>__ : __</span>
+              ${editable ? `
+                <div class="row-actions-bar no-print">
+                  <button type="button" class="row-act-btn row-edit-btn" title="Edit Row" onclick="openRowEditModal(${globalSheetIdx}, ${absRowIdx})">✏️</button>
+                  <button type="button" class="row-act-btn row-del-btn" title="Delete Row" onclick="deleteRow(${globalSheetIdx}, ${absRowIdx})">×</button>
+                </div>
+              ` : ''}
+            </div>
           </td>
         </tr>
       `;
@@ -1842,6 +1853,19 @@ function renderWorkspace() {
   }
 
   const catSheets = getSheetsForCat(center, selectedCat);
+  if (catSheets.length === 0) {
+    wrapper.innerHTML = `<div style="padding:40px; color:#64748b;">No sheets in this category</div>`;
+    return;
+  }
+
+  if (selectedSheetIdxInCat === -1) {
+    wrapper.innerHTML = catSheets.map(sh => {
+      const gIdx = center.sheets.indexOf(sh);
+      return buildSheetPagesHTML(center, sh, gIdx, true);
+    }).join("");
+    return;
+  }
+
   const currentSheet = catSheets[selectedSheetIdxInCat];
   if (!currentSheet) {
     wrapper.innerHTML = `<div style="padding:40px; color:#64748b;">No sheets in this category</div>`;
@@ -1862,7 +1886,7 @@ function renderAll() {
 /* ================= USER ACTIONS ================= */
 function selectCenter(centerId) {
   selectedCenterId = centerId;
-  selectedSheetIdxInCat = 0;
+  selectedSheetIdxInCat = -1;
   if (currentView !== "DASHBOARD") {
     switchView("DASHBOARD");
   } else {
@@ -1873,7 +1897,7 @@ function selectCenter(centerId) {
 
 function selectCategory(cat) {
   selectedCat = cat;
-  selectedSheetIdxInCat = 0;
+  selectedSheetIdxInCat = -1;
   ensureValidSelection();
   renderTabs();
   renderWorkspace();
@@ -1930,7 +1954,7 @@ function addRowToCurrentSheet() {
   const center = getSelectedCenter();
   if (!center) return;
   const catSheets = getSheetsForCat(center, selectedCat);
-  const currentSheet = catSheets[selectedSheetIdxInCat];
+  const currentSheet = selectedSheetIdxInCat === -1 ? catSheets[0] : catSheets[selectedSheetIdxInCat];
   if (!currentSheet) return;
 
   const lastRoom = currentSheet.rows.length > 0 ? currentSheet.rows[currentSheet.rows.length - 1].room : "";
@@ -2022,6 +2046,10 @@ function renameSheetByIdx(catIdx, evt) {
 }
 
 function renameCurrentSheet() {
+  if (selectedSheetIdxInCat === -1) {
+    showToast("ℹ️ Select a specific sheet tab or click ✏️ on its tab");
+    return;
+  }
   renameSheetByIdx(selectedSheetIdxInCat);
 }
 
@@ -2045,6 +2073,10 @@ function deleteSheetByIdx(catIdx, evt) {
 }
 
 function deleteCurrentSheet() {
+  if (selectedSheetIdxInCat === -1) {
+    showToast("ℹ️ Select a specific sheet tab or click × on its tab");
+    return;
+  }
   deleteSheetByIdx(selectedSheetIdxInCat);
 }
 
