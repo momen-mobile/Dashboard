@@ -983,6 +983,66 @@
     border-color: #dc2626;
   }
 
+  /* Search highlight & sidebar people results */
+  .search-section-label {
+    font-size: 11px;
+    font-weight: 700;
+    color: #94a3b8;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    padding: 8px 6px 4px 6px;
+  }
+  .person-match-item {
+    padding: 8px 10px;
+    border-radius: 7px;
+    cursor: pointer;
+    margin-bottom: 4px;
+    background: rgba(30, 41, 59, 0.75);
+    border: 1px solid #334155;
+    transition: 0.15s;
+    text-align: left;
+  }
+  .person-match-item:hover {
+    background: #1e293b;
+    border-color: #38bdf8;
+  }
+  .person-match-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 3px;
+  }
+  .person-match-name {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: #f8fafc;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .person-match-role {
+    font-size: 10px;
+    font-weight: 700;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: #0284c7;
+    color: #ffffff;
+    white-space: nowrap;
+  }
+  .person-match-meta {
+    font-size: 11px;
+    color: #94a3b8;
+    line-height: 1.35;
+  }
+  .register-table tbody tr.search-match-row td:not(.col-room) {
+    background-color: #fef9c3 !important;
+  }
+  .register-table tbody tr.jump-pulse td:not(.col-room) {
+    background-color: #fde047 !important;
+    transition: background-color 0.4s;
+  }
+
   /* Quick Row Edit Modal */
   .row-modal-backdrop {
     position: fixed;
@@ -1095,6 +1155,10 @@
       print-color-adjust: exact !important;
     }
 
+    .register-table tbody tr.search-match-row td:not(.col-room),
+    .register-table tbody tr.jump-pulse td:not(.col-room) {
+      background-color: transparent !important;
+    }
     .sidebar,
     .topbar,
     .tabs-bar,
@@ -1176,7 +1240,7 @@
         <button id="navImportBtn" class="nav-mode-btn import-btn-nav" onclick="switchView('IMPORT')">📥 Import Excel</button>
       </div>
 
-      <input type="text" id="searchInput" class="search-input" placeholder="Search by school, proctor, or head..." />
+      <input type="text" id="searchInput" class="search-input" placeholder="Search by name, phone, role, or school..." />
       <div class="filter-pills">
         <button class="filter-pill active" data-filter="ALL">All</button>
         <button class="filter-pill" data-filter="EST1_2">EST 1+2</button>
@@ -1574,12 +1638,28 @@ function formatMultiline(str) {
     .join("<br>");
 }
 
+/* ================= SEARCH HELPERS ================= */
+function rowMatchesQuery(row, q, qDigits) {
+  if (!q) return false;
+  if ((row.name || "").toLowerCase().includes(q)) return true;
+  if ((row.ptype || "").toLowerCase().includes(q)) return true;
+  if ((row.room || "").toLowerCase().includes(q)) return true;
+  const mob = (row.mobile || "");
+  if (mob.toLowerCase().includes(q)) return true;
+  if (qDigits.length >= 3) {
+    const mobDigits = mob.replace(/\D/g, "").replace(/^0+/, "");
+    if (mobDigits.includes(qDigits)) return true;
+  }
+  return false;
+}
+
 /* ================= RENDER SIDEBAR ================= */
 function renderSidebar() {
   renderRoundSelectors();
   const listEl = document.getElementById("centersList");
   const round = getSelectedRound();
   const q = searchQuery.trim().toLowerCase();
+  const qDigits = q.replace(/\D/g, "").replace(/^0+/, "");
 
   const filtered = (round.centers || []).filter(c => {
     const has1 = c.sheets.some(s => s.cat === "EST1");
@@ -1595,23 +1675,99 @@ function renderSidebar() {
     return c.sheets.some(sh =>
       (sh.head || "").toLowerCase().includes(q) ||
       (sh.center || "").toLowerCase().includes(q) ||
-      sh.rows.some(r => (r.name || "").toLowerCase().includes(q) || (r.mobile || "").includes(q))
+      (sh.sheet_name || "").toLowerCase().includes(q) ||
+      sh.rows.some(r => rowMatchesQuery(r, q, qDigits))
     );
   });
 
-  document.getElementById("sidebarTotalCount").textContent = `${filtered.length} Centers`;
+  const personMatches = [];
+  if (q) {
+    filtered.forEach(c => {
+      const catCounts = { EST1: 0, EST2: 0, ASSN: 0 };
+      c.sheets.forEach((sh, gIdx) => {
+        const sIdxInCat = catCounts[sh.cat] || 0;
+        catCounts[sh.cat] = sIdxInCat + 1;
 
-  if (filtered.length === 0) {
+        let headMatchedInRows = false;
+        sh.rows.forEach((r, rIdx) => {
+          if (sh.head && (r.name || "").toLowerCase().trim() === sh.head.toLowerCase().trim()) {
+            headMatchedInRows = true;
+          }
+          if (rowMatchesQuery(r, q, qDigits)) {
+            personMatches.push({
+              centerId: c.id,
+              centerName: c.name,
+              cat: sh.cat,
+              sheetIdxInCat: sIdxInCat,
+              globalSheetIdx: gIdx,
+              sheetName: sh.sheet_name,
+              rowIdx: rIdx,
+              name: r.name || "(No Name)",
+              ptype: r.ptype || "Proctor",
+              mobile: r.mobile || "",
+              room: r.room || ""
+            });
+          }
+        });
+
+        if (sh.head && !headMatchedInRows && sh.head.toLowerCase().includes(q)) {
+          personMatches.push({
+            centerId: c.id,
+            centerName: c.name,
+            cat: sh.cat,
+            sheetIdxInCat: sIdxInCat,
+            globalSheetIdx: gIdx,
+            sheetName: sh.sheet_name,
+            rowIdx: -1,
+            name: sh.head,
+            ptype: "Head of Building",
+            mobile: "",
+            room: ""
+          });
+        }
+      });
+    });
+  }
+
+  document.getElementById("sidebarTotalCount").textContent = q
+    ? `${filtered.length} Centers • ${personMatches.length} Matches`
+    : `${filtered.length} Centers`;
+
+  if (filtered.length === 0 && personMatches.length === 0) {
     listEl.innerHTML = `
       <div style="padding:24px 14px; text-align:center; color:#94a3b8; font-size:13px; line-height:1.6;">
-        No centers in this round yet.<br>
-        Click <strong style="color:#4ade80;">📥 Import Excel</strong> to add files for this round.
+        ${q ? "No matching centers, people, or phone numbers found." : 'No centers in this round yet.<br>Click <strong style="color:#4ade80;">📥 Import Excel</strong> to add files for this round.'}
       </div>
     `;
     return;
   }
 
-  listEl.innerHTML = filtered.map(c => {
+  let html = "";
+  if (q && personMatches.length > 0) {
+    const shown = personMatches.slice(0, 60);
+    html += `<div class="search-section-label">People Matches (${personMatches.length}${personMatches.length > 60 ? ", showing 60" : ""})</div>`;
+    html += shown.map(p => {
+      const mobDisp = p.mobile ? (p.mobile.length === 10 && p.mobile.startsWith("1") ? "0" + p.mobile : p.mobile) : "";
+      return `
+        <div class="person-match-item" onclick="jumpToPerson('${p.centerId}', '${p.cat}', ${p.sheetIdxInCat}, ${p.globalSheetIdx}, ${p.rowIdx})">
+          <div class="person-match-top">
+            <span class="person-match-name">${escapeHtml(p.name)}</span>
+            <span class="person-match-role">${escapeHtml(p.ptype)}</span>
+          </div>
+          <div class="person-match-meta">
+            ${mobDisp ? `📞 ${escapeHtml(mobDisp)} • ` : ""}${escapeHtml(p.centerName)}<br>
+            📄 ${escapeHtml(p.sheetName)}${p.room ? ` • 🚪 ${escapeHtml(p.room)}` : ""}
+          </div>
+        </div>
+      `;
+    }).join("");
+  }
+
+  if (q && filtered.length > 0) {
+    html += `<div class="search-section-label">Centers (${filtered.length})</div>`;
+  }
+
+  html += filtered.map(c => {
     const has1 = c.sheets.some(s => s.cat === "EST1");
     const has2 = c.sheets.some(s => s.cat === "EST2");
     const hasA = c.sheets.some(s => s.cat === "ASSN");
@@ -1636,6 +1792,8 @@ function renderSidebar() {
       </div>
     `;
   }).join("");
+
+  listEl.innerHTML = html;
 }
 
 /* ================= RENDER CATEGORY & SHEET TABS ================= */
@@ -1737,6 +1895,9 @@ function buildSheetPagesHTML(center, sheet, globalSheetIdx, editable = true) {
       const absRowIdx = startIdx + idx;
       const rowNo = absRowIdx + 1;
       const bgClass = idx % 2 === 1 ? "even-row" : "odd-row";
+      const q = searchQuery.trim().toLowerCase();
+      const qDigits = q.replace(/\D/g, "").replace(/^0+/, "");
+      const matchClass = (editable && q && rowMatchesQuery(row, q, qDigits)) ? " search-match-row" : "";
 
       let roomTd = "";
       if (rowspans[idx] > 0) {
@@ -1745,7 +1906,7 @@ function buildSheetPagesHTML(center, sheet, globalSheetIdx, editable = true) {
       }
 
       tbodyHtml += `
-        <tr class="${bgClass}">
+        <tr class="${bgClass}${matchClass}" data-row-id="row_${globalSheetIdx}_${absRowIdx}">
           <td class="col-no">${rowNo}</td>
           <td class="col-name" ${ce} onblur="updateRowField(${globalSheetIdx}, ${absRowIdx}, 'name', this.innerText, false)">${escapeHtml(row.name)}</td>
           <td class="col-type" ${ce} onblur="updateRowField(${globalSheetIdx}, ${absRowIdx}, 'ptype', this.innerText, false)">${escapeHtml(row.ptype)}</td>
@@ -1907,6 +2068,28 @@ function selectSheet(idxInCat) {
   selectedSheetIdxInCat = idxInCat;
   renderTabs();
   renderWorkspace();
+}
+
+function jumpToPerson(centerId, cat, sheetIdxInCat, globalSheetIdx, rowIdx) {
+  selectedCenterId = centerId;
+  selectedCat = cat;
+  selectedSheetIdxInCat = sheetIdxInCat;
+  if (currentView !== "DASHBOARD") {
+    switchView("DASHBOARD");
+  } else {
+    ensureValidSelection();
+    renderAll();
+  }
+  if (rowIdx >= 0) {
+    setTimeout(() => {
+      const tr = document.querySelector(`tr[data-row-id="row_${globalSheetIdx}_${rowIdx}"]`);
+      if (tr) {
+        tr.scrollIntoView({ behavior: "smooth", block: "center" });
+        tr.classList.add("jump-pulse");
+        setTimeout(() => tr.classList.remove("jump-pulse"), 1800);
+      }
+    }, 50);
+  }
 }
 
 function updateSheetMeta(globalSheetIdx, field, newValue) {
@@ -2481,6 +2664,9 @@ dropzone.addEventListener("drop", (e) => {
 document.getElementById("searchInput").addEventListener("input", (e) => {
   searchQuery = e.target.value;
   renderSidebar();
+  if (currentView === "DASHBOARD") {
+    renderWorkspace();
+  }
 });
 
 document.querySelectorAll(".filter-pill").forEach(btn => {
