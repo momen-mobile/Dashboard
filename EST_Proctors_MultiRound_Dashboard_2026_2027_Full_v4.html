@@ -447,35 +447,38 @@
     background: #f1f5f9;
   }
   .cat-tab.active-est1 {
-    background: #e0f2fe;
-    border-color: #0284c7;
-    color: #0369a1;
+    background: #0284c7;
+    border-color: #0369a1;
+    color: #ffffff;
+    box-shadow: 0 2px 8px rgba(2, 132, 199, 0.3);
   }
   .cat-tab.active-est2 {
-    background: #ede9fe;
-    border-color: #7c3aed;
-    color: #5b21b6;
+    background: #7c3aed;
+    border-color: #6d28d9;
+    color: #ffffff;
+    box-shadow: 0 2px 8px rgba(124, 58, 237, 0.3);
   }
   .cat-tab.active-assn {
-    background: #fef3c7;
-    border-color: #d97706;
-    color: #92400e;
+    background: #d97706;
+    border-color: #b45309;
+    color: #ffffff;
+    box-shadow: 0 2px 8px rgba(217, 119, 6, 0.3);
   }
 
   .sheet-tabs {
     display: flex;
-    gap: 4px;
+    gap: 5px;
     overflow-x: auto;
     padding-bottom: 0;
   }
   .sheet-tab {
-    padding: 7px 12px;
+    padding: 8px 13px;
     font-size: 12.5px;
     font-weight: 600;
     cursor: pointer;
     border: 1px solid var(--border);
     border-bottom: none;
-    border-radius: 7px 7px 0 0;
+    border-radius: 8px 8px 0 0;
     background: #f1f5f9;
     color: var(--slate-mid);
     direction: ltr;
@@ -483,17 +486,30 @@
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    transition: background-color 0.15s, color 0.15s;
+    transition: background-color 0.15s, color 0.15s, border-color 0.15s;
   }
   .sheet-tab:hover {
     background: #e2e8f0;
     color: var(--navy);
   }
   .sheet-tab.active {
-    background: #ffffff;
-    color: var(--primary);
-    border-color: var(--border);
-    box-shadow: 0 2px 0 #ffffff;
+    background: #1d4ed8;
+    color: #ffffff;
+    border-color: #1e40af;
+    font-weight: 700;
+    box-shadow: 0 -2px 8px rgba(29, 78, 216, 0.2);
+  }
+  .sheet-tab.active .sheet-tab-btn {
+    color: #e0e7ff;
+    opacity: 0.9;
+  }
+  .sheet-tab.active .sheet-tab-btn.edit:hover {
+    background: rgba(255, 255, 255, 0.22);
+    color: #ffffff;
+  }
+  .sheet-tab.active .sheet-tab-btn.del:hover {
+    background: #ef4444;
+    color: #ffffff;
   }
   .sheet-tab-actions {
     display: inline-flex;
